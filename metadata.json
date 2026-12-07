@@ -1,0 +1,6 @@
+{
+  "name": "EnvVault",
+  "description": "Developer-focused secret manager and environment variable sync platform with AES-256 encryption, team workspaces, CLI sync previews, and Google Sign-In.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

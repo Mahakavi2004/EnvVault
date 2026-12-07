@@ -1,0 +1,353 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUidList(uids) {
+      return uids is list && uids.size() >= 1 && uids.size() <= 25 && uids[0] is string;
+    }
+
+    function isValidEmailList(emails) {
+      return emails is list && emails.size() <= 25 && (emails.size() == 0 || emails[0] is string);
+    }
+
+    function isWorkspaceMemberDoc(workspaceId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/workspaces/$(workspaceId)) &&
+        request.auth.uid in get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.memberUids;
+    }
+
+    // --- Validation Helpers ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500));
+    }
+
+    function isValidWorkspace(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 60 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 200)) &&
+        data.keyFingerprint is string && data.keyFingerprint.size() >= 1 && data.keyFingerprint.size() <= 80 &&
+        (!('wrappedKeyBundle' in data) || (data.wrappedKeyBundle is string && data.wrappedKeyBundle.size() <= 500)) &&
+        isValidUidList(data.memberUids) &&
+        isValidEmailList(data.pendingMemberEmails) &&
+        data.memberCount is int && data.memberCount >= 1 && data.memberCount <= 25 &&
+        data.secretCount is int && data.secretCount >= 0 && data.secretCount <= 1000;
+    }
+
+    function isValidSecret(data) {
+      return data.workspaceId is string && data.workspaceId.size() >= 1 && data.workspaceId.size() <= 128 &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        isValidUidList(data.memberUids) &&
+        data.keyName is string && data.keyName.size() >= 1 && data.keyName.size() <= 120 &&
+        data.encryptedValue is string && data.encryptedValue.size() >= 1 && data.encryptedValue.size() <= 8000 &&
+        data.environment in ['DEVELOPMENT', 'STAGING', 'PRODUCTION'] &&
+        data.category in ['API_KEY', 'DATABASE', 'AUTH', 'CLOUD', 'WEBHOOK', 'OTHER'] &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+        data.version is int && data.version >= 1 &&
+        data.updatedByEmail is string && data.updatedByEmail.size() >= 3 && data.updatedByEmail.size() <= 160;
+    }
+
+    function isValidMember(data) {
+      return data.workspaceId is string && data.workspaceId.size() >= 1 && data.workspaceId.size() <= 128 &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        isValidUidList(data.memberUids) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.role in ['OWNER', 'ADMIN', 'DEVELOPER', 'VIEWER'] &&
+        data.status in ['ACTIVE', 'INVITED'] &&
+        (!('memberUid' in data) || (data.memberUid is string && data.memberUid.size() <= 128));
+    }
+
+    function isValidSyncTarget(data) {
+      return data.workspaceId is string && data.workspaceId.size() >= 1 && data.workspaceId.size() <= 128 &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        isValidUidList(data.memberUids) &&
+        data.provider in ['GITHUB_ACTIONS', 'VERCEL', 'AWS_SECRETS', 'DOCKER_ENV', 'RAILWAY', 'CLOUDFLARE'] &&
+        data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 80 &&
+        data.environment in ['DEVELOPMENT', 'STAGING', 'PRODUCTION'] &&
+        data.syncStatus in ['SYNCED', 'PENDING', 'NEEDS_SYNC'] &&
+        data.syncedSecretCount is int && data.syncedSecretCount >= 0 && data.syncedSecretCount <= 1000 &&
+        (!('lastSyncedAt' in data) || isValidTimestamp(data.lastSyncedAt));
+    }
+
+    function isValidAuditLog(data) {
+      return data.workspaceId is string && data.workspaceId.size() >= 1 && data.workspaceId.size() <= 128 &&
+        data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+        data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 160 &&
+        isValidUidList(data.memberUids) &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 40 &&
+        data.targetLabel is string && data.targetLabel.size() >= 1 && data.targetLabel.size() <= 160 &&
+        data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 240;
+    }
+
+    function isValidInvite(data) {
+      return data.workspaceId is string && data.workspaceId.size() >= 1 && data.workspaceId.size() <= 128 &&
+        data.workspaceName is string && data.workspaceName.size() >= 1 && data.workspaceName.size() <= 60 &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.inviterEmail is string && data.inviterEmail.size() >= 3 && data.inviterEmail.size() <= 160 &&
+        data.inviteeEmail is string && data.inviteeEmail.size() >= 3 && data.inviteeEmail.size() <= 160 &&
+        data.role in ['ADMIN', 'DEVELOPER', 'VIEWER'] &&
+        data.status in ['PENDING', 'ACCEPTED', 'DECLINED'];
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'email', 'displayName', 'photoUrl', 'createdAt', 'updatedAt']) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoUrl', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /workspaces/{workspaceId} {
+      allow get: if isSignedIn() && isValidId(workspaceId) && (
+        request.auth.uid in existing().memberUids ||
+        (request.auth.token.email_verified == true && request.auth.token.email in existing().pendingMemberEmails)
+      );
+      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+      allow create: if isSignedIn() &&
+        isValidId(workspaceId) &&
+        incoming().ownerId == request.auth.uid &&
+        request.auth.uid in incoming().memberUids &&
+        incoming().keys().hasAll(['ownerId', 'name', 'slug', 'keyFingerprint', 'memberUids', 'pendingMemberEmails', 'memberCount', 'secretCount', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'name', 'slug', 'description', 'keyFingerprint', 'wrappedKeyBundle', 'memberUids', 'pendingMemberEmails', 'memberCount', 'secretCount', 'createdAt', 'updatedAt']) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt) &&
+        isValidWorkspace(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(workspaceId) &&
+        isValidWorkspace(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        (
+          // Member edits workspace metadata, key bundle, secret count, or owner invites
+          (
+            request.auth.uid in existing().memberUids &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'description', 'keyFingerprint', 'wrappedKeyBundle', 'pendingMemberEmails', 'memberUids', 'memberCount', 'secretCount', 'updatedAt'])
+          ) ||
+          // Invited verified user joins workspace
+          (
+            request.auth.token.email_verified == true &&
+            request.auth.token.email in existing().pendingMemberEmails &&
+            !(request.auth.uid in existing().memberUids) &&
+            request.auth.uid in incoming().memberUids &&
+            incoming().memberUids.hasAll(existing().memberUids) &&
+            incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberCount', 'pendingMemberEmails', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(workspaceId) && existing().ownerId == request.auth.uid;
+
+      match /secrets/{secretId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(secretId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && isValidId(workspaceId) && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(workspaceId) &&
+          isValidId(secretId) &&
+          isValidSecret(incoming()) &&
+          isWorkspaceMemberDoc(workspaceId) &&
+          incoming().workspaceId == workspaceId &&
+          incoming().ownerId == request.auth.uid &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['workspaceId', 'ownerId', 'memberUids', 'keyName', 'encryptedValue', 'environment', 'category', 'version', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['workspaceId', 'ownerId', 'memberUids', 'keyName', 'encryptedValue', 'environment', 'category', 'note', 'version', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt);
+
+        allow update: if isSignedIn() &&
+          isValidId(workspaceId) &&
+          isValidId(secretId) &&
+          isValidSecret(incoming()) &&
+          request.auth.uid in existing().memberUids &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['keyName', 'encryptedValue', 'environment', 'category', 'note', 'version', 'updatedByEmail', 'memberUids', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(workspaceId) && isValidId(secretId) && request.auth.uid in existing().memberUids;
+      }
+
+      match /members/{memberId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(memberId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && isValidId(workspaceId) && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(workspaceId) &&
+          isValidId(memberId) &&
+          isValidMember(incoming()) &&
+          isWorkspaceMemberDoc(workspaceId) &&
+          incoming().workspaceId == workspaceId &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['workspaceId', 'ownerId', 'memberUids', 'email', 'displayName', 'role', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['workspaceId', 'ownerId', 'memberUids', 'email', 'displayName', 'role', 'status', 'memberUid', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt);
+
+        allow update: if isSignedIn() &&
+          isValidId(workspaceId) &&
+          isValidId(memberId) &&
+          isValidMember(incoming()) &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt) &&
+          (
+            (
+              request.auth.uid in existing().memberUids &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'displayName', 'memberUid', 'memberUids', 'updatedAt'])
+            ) ||
+            (
+              request.auth.token.email_verified == true &&
+              request.auth.token.email == existing().email &&
+              incoming().memberUid == request.auth.uid &&
+              incoming().status == 'ACTIVE' &&
+              request.auth.uid in incoming().memberUids &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'memberUid', 'memberUids', 'displayName', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isSignedIn() && isValidId(workspaceId) && isValidId(memberId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /syncTargets/{targetId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(targetId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && isValidId(workspaceId) && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(workspaceId) &&
+          isValidId(targetId) &&
+          isValidSyncTarget(incoming()) &&
+          isWorkspaceMemberDoc(workspaceId) &&
+          incoming().workspaceId == workspaceId &&
+          incoming().ownerId == request.auth.uid &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['workspaceId', 'ownerId', 'memberUids', 'provider', 'targetName', 'environment', 'syncStatus', 'syncedSecretCount', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['workspaceId', 'ownerId', 'memberUids', 'provider', 'targetName', 'environment', 'syncStatus', 'syncedSecretCount', 'lastSyncedAt', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt);
+
+        allow update: if isSignedIn() &&
+          isValidId(workspaceId) &&
+          isValidId(targetId) &&
+          isValidSyncTarget(incoming()) &&
+          request.auth.uid in existing().memberUids &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['targetName', 'environment', 'syncStatus', 'syncedSecretCount', 'lastSyncedAt', 'memberUids', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(workspaceId) && isValidId(targetId) && request.auth.uid in existing().memberUids;
+      }
+
+      match /auditLogs/{logId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(logId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && isValidId(workspaceId) && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(workspaceId) &&
+          isValidId(logId) &&
+          isValidAuditLog(incoming()) &&
+          isWorkspaceMemberDoc(workspaceId) &&
+          incoming().workspaceId == workspaceId &&
+          incoming().actorUid == request.auth.uid &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['workspaceId', 'actorUid', 'actorEmail', 'memberUids', 'action', 'targetLabel', 'detail', 'createdAt']) &&
+          incoming().keys().hasOnly(['workspaceId', 'actorUid', 'actorEmail', 'memberUids', 'action', 'targetLabel', 'detail', 'createdAt']) &&
+          isValidTimestamp(incoming().createdAt);
+
+        allow update, delete: if false;
+      }
+    }
+
+    match /workspaceInvites/{inviteId} {
+      allow get: if isSignedIn() && isValidId(inviteId) && (
+        existing().ownerId == request.auth.uid ||
+        (request.auth.token.email_verified == true && existing().inviteeEmail == request.auth.token.email)
+      );
+      allow list: if isSignedIn() && (
+        existing().ownerId == request.auth.uid ||
+        (request.auth.token.email_verified == true && existing().inviteeEmail == request.auth.token.email)
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(inviteId) &&
+        isValidInvite(incoming()) &&
+        isWorkspaceMemberDoc(incoming().workspaceId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'PENDING' &&
+        incoming().keys().hasAll(['workspaceId', 'workspaceName', 'ownerId', 'inviterEmail', 'inviteeEmail', 'role', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['workspaceId', 'workspaceName', 'ownerId', 'inviterEmail', 'inviteeEmail', 'role', 'status', 'createdAt', 'updatedAt']) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+        isValidId(inviteId) &&
+        isValidInvite(incoming()) &&
+        incoming().workspaceId == existing().workspaceId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().inviteeEmail == existing().inviteeEmail &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        (
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'role', 'updatedAt'])) ||
+          (request.auth.token.email_verified == true && existing().inviteeEmail == request.auth.token.email && existing().status == 'PENDING' && incoming().status in ['ACCEPTED', 'DECLINED'] && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+
+      allow delete: if isSignedIn() && isValidId(inviteId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

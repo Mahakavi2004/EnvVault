@@ -1,0 +1,158 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated developer profile synced with Google Sign-In.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Team secret workspace with AES-256 key fingerprint and member access list.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "slug": { "type": "string" },
+        "description": { "type": "string" },
+        "keyFingerprint": { "type": "string" },
+        "wrappedKeyBundle": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "pendingMemberEmails": { "type": "array" },
+        "memberCount": { "type": "integer" },
+        "secretCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["ownerId", "name", "slug", "keyFingerprint", "memberUids", "pendingMemberEmails", "memberCount", "secretCount", "createdAt", "updatedAt"]
+    },
+    "SecretItem": {
+      "title": "SecretItem",
+      "description": "AES-256-GCM encrypted environment variable scoped to a workspace and environment.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "keyName": { "type": "string" },
+        "encryptedValue": { "type": "string" },
+        "environment": { "type": "string", "enum": ["DEVELOPMENT", "STAGING", "PRODUCTION"] },
+        "category": { "type": "string", "enum": ["API_KEY", "DATABASE", "AUTH", "CLOUD", "WEBHOOK", "OTHER"] },
+        "note": { "type": "string" },
+        "version": { "type": "integer" },
+        "updatedByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["workspaceId", "ownerId", "memberUids", "keyName", "encryptedValue", "environment", "category", "version", "updatedByEmail", "createdAt", "updatedAt"]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Member or invited collaborator belonging to a workspace.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["OWNER", "ADMIN", "DEVELOPER", "VIEWER"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "INVITED"] },
+        "memberUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["workspaceId", "ownerId", "memberUids", "email", "displayName", "role", "status", "createdAt", "updatedAt"]
+    },
+    "SyncTarget": {
+      "title": "SyncTarget",
+      "description": "Cloud provider or CI/CD pipeline sync configuration for an environment.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "provider": { "type": "string", "enum": ["GITHUB_ACTIONS", "VERCEL", "AWS_SECRETS", "DOCKER_ENV", "RAILWAY", "CLOUDFLARE"] },
+        "targetName": { "type": "string" },
+        "environment": { "type": "string", "enum": ["DEVELOPMENT", "STAGING", "PRODUCTION"] },
+        "syncStatus": { "type": "string", "enum": ["SYNCED", "PENDING", "NEEDS_SYNC"] },
+        "syncedSecretCount": { "type": "integer" },
+        "lastSyncedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["workspaceId", "ownerId", "memberUids", "provider", "targetName", "environment", "syncStatus", "syncedSecretCount", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable workspace security and sync audit log entry.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "action": { "type": "string" },
+        "targetLabel": { "type": "string" },
+        "detail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["workspaceId", "actorUid", "actorEmail", "memberUids", "action", "targetLabel", "detail", "createdAt"]
+    },
+    "WorkspaceInvite": {
+      "title": "WorkspaceInvite",
+      "description": "Pending team invitation discoverable by verified Google email.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string" },
+        "workspaceName": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "inviterEmail": { "type": "string" },
+        "inviteeEmail": { "type": "string" },
+        "role": { "type": "string", "enum": ["ADMIN", "DEVELOPER", "VIEWER"] },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "DECLINED"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["workspaceId", "workspaceName", "ownerId", "inviterEmail", "inviteeEmail", "role", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private developer profile scoped by Firebase Auth UID."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Shared secret workspaces accessible to listed memberUids."
+    },
+    "/workspaces/{workspaceId}/secrets/{secretId}": {
+      "schema": { "$ref": "#/entities/SecretItem" },
+      "description": "AES-256 encrypted environment variables within a workspace."
+    },
+    "/workspaces/{workspaceId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Team collaborators and roles within a workspace."
+    },
+    "/workspaces/{workspaceId}/syncTargets/{targetId}": {
+      "schema": { "$ref": "#/entities/SyncTarget" },
+      "description": "CI/CD pipeline and cloud provider sync targets."
+    },
+    "/workspaces/{workspaceId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only security audit trail for workspace operations."
+    },
+    "/workspaceInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/WorkspaceInvite" },
+      "description": "Email-addressed workspace invitations."
+    }
+  }
+}
